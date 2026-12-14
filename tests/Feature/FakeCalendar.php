@@ -11,9 +11,15 @@ class FakeCalendar implements CalendarProvider
     /** @var array<string,array<string,mixed>> */
     public array $events = [];
 
+    /** @var array<int,array{start:CarbonImmutable,end:CarbonImmutable}> */
+    public array $busy = [];
+
     public function freeBusy(CarbonImmutable $from, CarbonImmutable $to): array
     {
-        return [];
+        return array_values(array_filter(
+            $this->busy,
+            fn (array $b) => $b['start']->lessThan($to) && $b['end']->greaterThan($from),
+        ));
     }
 
     public function createEvent(array $draft): array

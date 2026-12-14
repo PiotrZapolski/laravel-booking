@@ -393,7 +393,9 @@
         var dt = new Date(t.state.selectedDate + 'T12:00:00');
         var heading = dt.toLocaleDateString(t.opts.lang === 'pl' ? 'pl-PL' : 'en-US', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
-        var rows = slots.length
+        var rows = t.state.loading
+            ? '<p style="color:var(--bw-muted);">…</p>'
+            : slots.length
             ? slots.map(function (s) {
                 var hm = fmtTimeInTz(new Date(s.start), userTz(), t.opts.lang);
                 return '<button class="bw-slot" data-slot="' + esc(s.start) + '">' + hm + '</button>';
@@ -513,7 +515,10 @@
             cell.addEventListener('click', function () {
                 t.state.selectedDate = cell.getAttribute('data-date');
                 t.state.view = 'slots';
-                t.render();
+                t.state.error = null;
+                // The month may have been loaded long ago: fetch it again so
+                // the day shows only times that are still free.
+                t.loadMonth(t.state.month);
             });
         });
         root.querySelectorAll('[data-action="back-to-calendar"]').forEach(function (b) {
@@ -581,7 +586,11 @@
               if (!resp.ok) {
                   t.state.error = (resp.data && resp.data.message) || (resp.data && resp.data.error) || (t.opts.lang === 'pl' ? 'Rezerwacja nie powiodła się.' : 'Booking failed.');
                   if (resp.status === 409) {
-                      t.state.view = 'calendar';
+                      t.state.error = t.opts.lang === 'pl'
+                          ? 'Ten termin jest już zajęty. Wybierz inną godzinę.'
+                          : 'That time was just taken. Please pick another one.';
+                      t.state.selectedSlot = null;
+                      t.state.view = 'slots';
                       t.loadMonth(t.state.month);
                   } else {
                       t.render();

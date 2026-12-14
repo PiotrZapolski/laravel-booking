@@ -19,6 +19,7 @@ use Zapol\Booking\Mail\BookingCancelled;
 use Zapol\Booking\Mail\BookingConfirmation;
 use Zapol\Booking\Mail\BookingConfirmationOrganizer;
 use Zapol\Booking\Mail\BookingRescheduled;
+use Zapol\Booking\Services\AvailabilityCalculator;
 use Zapol\Booking\Services\BookingTokenSigner;
 use Zapol\Booking\Support\BookingMailer;
 use Zapol\Booking\Support\EventTypeResolver;
@@ -31,6 +32,7 @@ class BookingController extends Controller
         CalendarProvider $calendar,
         BookingTokenSigner $signer,
         BookingMailer $mailer,
+        AvailabilityCalculator $availability,
     ): JsonResponse {
         $data = $request->validate([
             'event_type' => ['required', 'string'],
@@ -62,12 +64,10 @@ class BookingController extends Controller
         $duration = (int)($type['duration_minutes'] ?? 30);
         $end = $start->addMinutes($duration);
 
-        // Race-condition guard: re-query freebusy for just this slot.
-        $busy = $calendar->freeBusy($start->subMinutes(1), $end->addMinutes(1));
-        foreach ($busy as $b) {
-            if ($start->lessThan($b['end']) && $end->greaterThan($b['start'])) {
-                return response()->json(['error' => 'slot_no_longer_available'], 409);
-            }
+        // Race-condition guard: re-check this slot with the same busy test
+        // (buffer_minutes included) that produced the slot list.
+        if (!$availability->isFree($type, $start)) {
+            return response()->json(['error' => 'slot_no_longer_available'], 409);
         }
 
         $attendeeEmail = (string) ($data['fields']['email'] ?? '');
