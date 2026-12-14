@@ -199,6 +199,7 @@ class BookingController extends Controller
         BookingTokenSigner $signer,
         CalendarProvider $calendar,
         BookingMailer $mailer,
+        AvailabilityCalculator $availability,
     ): JsonResponse {
         try {
             $payload = $signer->verify($token);
@@ -228,6 +229,12 @@ class BookingController extends Controller
         $existingEvent = $calendar->getEvent($payload['gid']);
         $meetLink = $existingEvent['meet_link'] ?? null;
         $attendeeName = $this->attendeeNameFrom($existingEvent, $payload['em']);
+
+        // Same busy test as a new booking (buffer_minutes included), except
+        // that the time this booking already holds does not block the move.
+        if (!$availability->isFree($type, $start, $this->intervalOf($existingEvent))) {
+            return response()->json(['error' => 'slot_no_longer_available'], 409);
+        }
 
         try {
             $calendar->updateEventTime($payload['gid'], $start, $end, $tz);
@@ -377,6 +384,26 @@ class BookingController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * @param array<string,mixed>|null $event Normalised getEvent() result.
+     * @return array{start:CarbonImmutable,end:CarbonImmutable}|null
+     */
+    private function intervalOf(?array $event): ?array
+    {
+        if (empty($event['start']) || empty($event['end'])) {
+            return null;
+        }
+
+        try {
+            return [
+                'start' => CarbonImmutable::parse($event['start']),
+                'end'   => CarbonImmutable::parse($event['end']),
+            ];
+        } catch (Throwable $e) {
+            return null;
+        }
     }
 
     /**

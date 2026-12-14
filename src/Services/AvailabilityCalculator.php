@@ -84,9 +84,13 @@ class AvailabilityCalculator
      * slots() applies, so [start - buffer, end + buffer] must not overlap any
      * busy interval. Used by the booking write path as a race-condition guard.
      *
+     * $ignore is the booking's own current interval when rescheduling: time
+     * the moved booking already holds does not block its new slot.
+     *
      * @param array<string,mixed> $eventType resolved event type config
+     * @param array{start:CarbonImmutable,end:CarbonImmutable}|null $ignore
      */
-    public function isFree(array $eventType, CarbonImmutable $start): bool
+    public function isFree(array $eventType, CarbonImmutable $start, ?array $ignore = null): bool
     {
         $duration = (int)($eventType['duration_minutes'] ?? 30);
         $buffer = (int)($eventType['buffer_minutes'] ?? 0);
@@ -95,8 +99,36 @@ class AvailabilityCalculator
         $windowEnd = $start->addMinutes($duration + $buffer);
 
         $busy = $this->calendar->freeBusy($windowStart, $windowEnd);
+        if ($ignore !== null) {
+            $busy = $this->subtract($busy, $ignore['start'], $ignore['end']);
+        }
 
         return !$this->overlapsAny($windowStart, $windowEnd, $busy);
+    }
+
+    /**
+     * Cut [$from, $to] out of each busy interval. Free/busy APIs merge
+     * touching events into one block, so dropping an exact match is not enough.
+     *
+     * @param array<int,array{start:CarbonImmutable,end:CarbonImmutable}> $intervals
+     * @return array<int,array{start:CarbonImmutable,end:CarbonImmutable}>
+     */
+    private function subtract(array $intervals, CarbonImmutable $from, CarbonImmutable $to): array
+    {
+        $out = [];
+        foreach ($intervals as $busy) {
+            if ($busy['end']->lessThanOrEqualTo($from) || $busy['start']->greaterThanOrEqualTo($to)) {
+                $out[] = $busy;
+                continue;
+            }
+            if ($busy['start']->lessThan($from)) {
+                $out[] = ['start' => $busy['start'], 'end' => $from];
+            }
+            if ($busy['end']->greaterThan($to)) {
+                $out[] = ['start' => $to, 'end' => $busy['end']];
+            }
+        }
+        return $out;
     }
 
     /**

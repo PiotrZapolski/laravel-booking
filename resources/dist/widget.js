@@ -637,12 +637,21 @@
             credentials: 'same-origin',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
             body: JSON.stringify({ slot: t.state.selectedSlot }),
-        }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, data: data }; }); })
+        }).then(function (r) { return r.json().then(function (data) { return { ok: r.ok, status: r.status, data: data }; }); })
           .then(function (resp) {
               t.state.loading = false;
               if (!resp.ok) {
                   t.state.error = (resp.data && resp.data.message) || (t.opts.lang === 'pl' ? 'Nie udało się zmienić terminu.' : 'Reschedule failed.');
-                  t.render();
+                  if (resp.status === 409) {
+                      t.state.error = t.opts.lang === 'pl'
+                          ? 'Ten termin jest już zajęty. Wybierz inną godzinę.'
+                          : 'That time was just taken. Please pick another one.';
+                      t.state.selectedSlot = null;
+                      t.state.view = 'slots';
+                      t.loadMonth(t.state.month);
+                  } else {
+                      t.render();
+                  }
                   return;
               }
               t.state.booking = resp.data;
