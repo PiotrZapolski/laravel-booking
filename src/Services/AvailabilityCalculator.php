@@ -8,9 +8,10 @@ use InvalidArgumentException;
 use Zapol\Booking\Contracts\CalendarProvider;
 
 /**
- * Computes available booking slots = (configured weekly windows) minus
- * (busy intervals reported by the active calendar driver), with notice,
- * advance, buffer, and step constraints applied.
+ * Computes available booking slots = (configured weekly windows, or the
+ * 'date_overrides' windows of a specific date) minus (busy intervals reported
+ * by the active calendar driver), with notice, advance, buffer, and step
+ * constraints applied.
  *
  * Which calendars count as busy is the driver's business, not ours.
  */
@@ -143,6 +144,7 @@ class AvailabilityCalculator
         string $tz,
     ): array {
         $availability = $eventType['availability'] ?? [];
+        $overrides = $eventType['date_overrides'] ?? [];
         $slots = [];
 
         $day = $from->startOfDay();
@@ -150,7 +152,8 @@ class AvailabilityCalculator
 
         while ($day->lessThanOrEqualTo($end)) {
             $weekday = (int) $day->isoWeekday(); // 1..7
-            $windows = $availability[$weekday] ?? [];
+            // A date override replaces the weekday's windows; [] closes the day.
+            $windows = $overrides[$day->format('Y-m-d')] ?? $availability[$weekday] ?? [];
 
             foreach ($windows as $window) {
                 if (!is_array($window) || count($window) !== 2) {

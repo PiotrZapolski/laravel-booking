@@ -329,6 +329,8 @@ Notes:
 - Every filled field is written into the calendar event description, so your notes are right on the event.
 - Add as many event types as you need; each is another key.
 
+To change the hours of a single date, add `'date_overrides' => ['2026-12-17' => [['09:00', '18:30']]]` to an event type: the listed windows replace that weekday's windows, and an empty list closes the day.
+
 Slot computation, in order: weekly windows -> drop anything before `min_notice_hours` or after `max_advance_days` -> step through each window every `slot_step_minutes` -> remove slots that overlap a busy interval (busy is padded by `buffer_minutes` on both sides). A second free/busy check happens at booking time, so two people cannot grab the same slot.
 
 ## Embedding the widget
