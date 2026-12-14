@@ -5,6 +5,7 @@ All notable changes to this package are listed here. Versions follow [Semantic V
 ## Unreleased
 
 - Booking now re-checks the slot with `buffer_minutes` (the same test as the slot list) and the widget reloads times when a day is picked or a booking hits 409 (#9).
+- Reschedule runs the same check (time held by the moved booking itself does not block it) and answers 409 `slot_no_longer_available`; the widget reloads times like for a new booking (#11).
 
 ## 1.0.1
 
