@@ -80,6 +80,26 @@ class AvailabilityCalculator
     }
 
     /**
+     * Whether a slot starting at $start is still bookable: the same busy test
+     * slots() applies, so [start - buffer, end + buffer] must not overlap any
+     * busy interval. Used by the booking write path as a race-condition guard.
+     *
+     * @param array<string,mixed> $eventType resolved event type config
+     */
+    public function isFree(array $eventType, CarbonImmutable $start): bool
+    {
+        $duration = (int)($eventType['duration_minutes'] ?? 30);
+        $buffer = (int)($eventType['buffer_minutes'] ?? 0);
+
+        $windowStart = $start->subMinutes($buffer);
+        $windowEnd = $start->addMinutes($duration + $buffer);
+
+        $busy = $this->calendar->freeBusy($windowStart, $windowEnd);
+
+        return !$this->overlapsAny($windowStart, $windowEnd, $busy);
+    }
+
+    /**
      * @return array<int,CarbonImmutable>
      */
     private function candidateSlots(

@@ -2,6 +2,10 @@
 
 All notable changes to this package are listed here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Booking now re-checks the slot with `buffer_minutes` (the same test as the slot list) and the widget reloads times when a day is picked or a booking hits 409 (#9).
+
 ## 1.0.1
 
 ### Fixed
