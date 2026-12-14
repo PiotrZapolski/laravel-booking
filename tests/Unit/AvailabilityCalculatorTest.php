@@ -3,6 +3,7 @@
 namespace Zapol\Booking\Tests\Unit;
 
 use Carbon\CarbonImmutable;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Zapol\Booking\Contracts\CalendarProvider;
 use Zapol\Booking\Services\AvailabilityCalculator;
@@ -104,6 +105,51 @@ class AvailabilityCalculatorTest extends TestCase
         $slots = $calc->slots('consultation', $from, $to);
         // 48h notice + only 24h ahead requested -> zero slots
         $this->assertSame([], $slots);
+    }
+
+    /**
+     * @return array<string,array{string,array<int,string>}>
+     */
+    public static function datesWithOverrides(): array
+    {
+        // All three are Mondays.
+        return [
+            'override replaces the weekday' => ['2030-06-03', ['09:00', '10:00']],
+            'other days keep the weekly windows' => ['2030-06-10', ['14:00']],
+            'empty override closes the day' => ['2030-06-17', []],
+        ];
+    }
+
+    /**
+     * @dataProvider datesWithOverrides
+     *
+     * @param array<int,string> $expected
+     */
+    #[DataProvider('datesWithOverrides')]
+    public function test_date_override_takes_precedence_over_the_weekday(string $date, array $expected): void
+    {
+        $calc = new AvailabilityCalculator($this->busyService([]), [
+            'organizer' => ['timezone' => 'Europe/Warsaw'],
+            'event_types' => [
+                'consultation' => [
+                    'duration_minutes'  => 60,
+                    'slot_step_minutes' => 60,
+                    'max_advance_days'  => 9999,
+                    'availability' => [
+                        1 => [['14:00', '15:00']],
+                    ],
+                    'date_overrides' => [
+                        '2030-06-03' => [['09:00', '11:00']],
+                        '2030-06-17' => [],
+                    ],
+                ],
+            ],
+        ]);
+
+        $day = CarbonImmutable::parse($date, 'Europe/Warsaw');
+        $slots = $calc->slots('consultation', $day->startOfDay(), $day->endOfDay());
+
+        $this->assertSame($expected, array_map(fn ($s) => substr($s['start'], 11, 5), $slots));
     }
 
     /**
