@@ -4,6 +4,7 @@ return [
     // Widget UI
     'title'              => 'Book a meeting',
     'reschedule_title'   => 'Reschedule your meeting',
+    'already_held'       => 'This meeting has already taken place.',
     'error_title'        => 'Something went wrong',
     'pick_date'          => 'Pick a date',
     'pick_time'          => 'Pick a time',

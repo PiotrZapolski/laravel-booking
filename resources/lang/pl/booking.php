@@ -4,6 +4,7 @@ return [
     // Widget UI
     'title'              => 'Zarezerwuj spotkanie',
     'reschedule_title'   => 'Zmień termin spotkania',
+    'already_held'       => 'To spotkanie już się odbyło.',
     'error_title'        => 'Coś poszło nie tak',
     'pick_date'          => 'Wybierz datę',
     'pick_time'          => 'Wybierz godzinę',
