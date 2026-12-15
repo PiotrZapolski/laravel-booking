@@ -178,6 +178,9 @@ class BookingController extends Controller
         if (!$event) {
             return response()->json(['error' => 'event_not_found'], 404);
         }
+        if ($this->alreadyStarted($event)) {
+            return $this->alreadyHeld();
+        }
 
         $type = EventTypeResolver::find($payload['et']) ?? [];
 
@@ -227,6 +230,9 @@ class BookingController extends Controller
         // (join link, attendee display name) into the reschedule mail without
         // a second round-trip after the patch.
         $existingEvent = $calendar->getEvent($payload['gid']);
+        if ($this->alreadyStarted($existingEvent)) {
+            return $this->alreadyHeld();
+        }
         $meetLink = $existingEvent['meet_link'] ?? null;
         $attendeeName = $this->attendeeNameFrom($existingEvent, $payload['em']);
 
@@ -300,6 +306,9 @@ class BookingController extends Controller
         // Capture the event details BEFORE we delete it so the cancellation
         // mail + CANCEL ICS can carry the original datetime.
         $existing = $calendar->getEvent($payload['gid']);
+        if ($this->alreadyStarted($existing)) {
+            return $this->alreadyHeld();
+        }
         $start = $existing['start'] ?? null;
         $end = $existing['end'] ?? null;
         $attendeeName = $this->attendeeNameFrom($existing, $payload['em']);
@@ -390,6 +399,22 @@ class BookingController extends Controller
      * @param array<string,mixed>|null $event Normalised getEvent() result.
      * @return array{start:CarbonImmutable,end:CarbonImmutable}|null
      */
+    /**
+     * A meeting that has started (or is over) is history: its link must not
+     * move or delete it. The token itself stays valid for weeks.
+     */
+    private function alreadyStarted(?array $event): bool
+    {
+        $interval = $this->intervalOf($event);
+
+        return $interval !== null && !$interval['start']->isFuture();
+    }
+
+    private function alreadyHeld(): JsonResponse
+    {
+        return response()->json(['error' => 'booking_already_held'], 410);
+    }
+
     private function intervalOf(?array $event): ?array
     {
         if (empty($event['start']) || empty($event['end'])) {
