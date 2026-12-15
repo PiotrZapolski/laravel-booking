@@ -23,6 +23,7 @@ use Zapol\Booking\Services\AvailabilityCalculator;
 use Zapol\Booking\Services\BookingTokenSigner;
 use Zapol\Booking\Support\BookingMailer;
 use Zapol\Booking\Support\EventTypeResolver;
+use Zapol\Booking\Support\HeldBooking;
 use Zapol\Booking\Support\LocationResolver;
 
 class BookingController extends Controller
@@ -178,7 +179,7 @@ class BookingController extends Controller
         if (!$event) {
             return response()->json(['error' => 'event_not_found'], 404);
         }
-        if ($this->alreadyStarted($event)) {
+        if (HeldBooking::started($event)) {
             return $this->alreadyHeld();
         }
 
@@ -230,7 +231,7 @@ class BookingController extends Controller
         // (join link, attendee display name) into the reschedule mail without
         // a second round-trip after the patch.
         $existingEvent = $calendar->getEvent($payload['gid']);
-        if ($this->alreadyStarted($existingEvent)) {
+        if (HeldBooking::started($existingEvent)) {
             return $this->alreadyHeld();
         }
         $meetLink = $existingEvent['meet_link'] ?? null;
@@ -306,7 +307,7 @@ class BookingController extends Controller
         // Capture the event details BEFORE we delete it so the cancellation
         // mail + CANCEL ICS can carry the original datetime.
         $existing = $calendar->getEvent($payload['gid']);
-        if ($this->alreadyStarted($existing)) {
+        if (HeldBooking::started($existing)) {
             return $this->alreadyHeld();
         }
         $start = $existing['start'] ?? null;
@@ -399,20 +400,9 @@ class BookingController extends Controller
      * @param array<string,mixed>|null $event Normalised getEvent() result.
      * @return array{start:CarbonImmutable,end:CarbonImmutable}|null
      */
-    /**
-     * A meeting that has started (or is over) is history: its link must not
-     * move or delete it. The token itself stays valid for weeks.
-     */
-    private function alreadyStarted(?array $event): bool
-    {
-        $interval = $this->intervalOf($event);
-
-        return $interval !== null && !$interval['start']->isFuture();
-    }
-
     private function alreadyHeld(): JsonResponse
     {
-        return response()->json(['error' => 'booking_already_held'], 410);
+        return response()->json(['error' => HeldBooking::ERROR], 410);
     }
 
     private function intervalOf(?array $event): ?array

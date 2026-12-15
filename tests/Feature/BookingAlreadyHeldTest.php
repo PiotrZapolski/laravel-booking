@@ -15,6 +15,8 @@ class BookingAlreadyHeldTest extends BookingFlowTestCase
     public static function cases(): array
     {
         return [
+            'page, held'          => ['get', '/booking/reschedule/%s', '2030-06-03T10:15:00+02:00', 410],
+            'page, future'        => ['get', '/booking/reschedule/%s', '2030-06-01T09:00:00+02:00', 200],
             'show, held'          => ['get', '', '2030-06-03T10:15:00+02:00', 410],
             'show, future'        => ['get', '', '2030-06-01T09:00:00+02:00', 200],
             'reschedule, held'    => ['post', '/reschedule', '2030-06-03T11:00:00+02:00', 410],
@@ -31,7 +33,7 @@ class BookingAlreadyHeldTest extends BookingFlowTestCase
         $before = $this->calendar->events['evt-1'];
 
         CarbonImmutable::setTestNow(CarbonImmutable::parse($now));
-        $url = "/booking/api/bookings/{$token}{$suffix}";
+        $url = str_contains($suffix, '%s') ? sprintf($suffix, $token) : "/booking/api/bookings/{$token}{$suffix}";
         $response = $method === 'get'
             ? $this->getJson($url)
             : $this->postJson($url, ['slot' => '2030-06-10T14:00:00+02:00']);
@@ -39,7 +41,11 @@ class BookingAlreadyHeldTest extends BookingFlowTestCase
 
         $response->assertStatus($status);
         if ($status === 410) {
-            $response->assertJson(['error' => 'booking_already_held']);
+            if (str_contains($suffix, '%s')) {
+                $response->assertSee('This meeting has already taken place.');
+            } else {
+                $response->assertJson(['error' => 'booking_already_held']);
+            }
             $this->assertSame($before, $this->calendar->events['evt-1']);
         }
     }
