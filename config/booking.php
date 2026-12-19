@@ -191,6 +191,8 @@ return [
             'min_notice_hours'     => 12,
             'max_advance_days'     => 60,
             'buffer_minutes'       => 0,
+            // Optional: 'buffer_before_minutes' / 'buffer_after_minutes' override one side,
+            // 'hold_after_minutes' adds a private busy event ('hold_title') after the meeting.
             'slot_step_minutes'    => 60,
 
             'availability' => [

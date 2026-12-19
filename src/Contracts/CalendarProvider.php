@@ -18,6 +18,7 @@ interface CalendarProvider
      *   additional_attendees:array<int,string>,
      *   conference:?string,   // 'google_meet' | 'teams' | null: ask the calendar to create a native conference
      *   location:?string      // free text or URL to store as the event location (e.g. Zoom join URL, office address)
+     *   private?:bool         // true: hide the details from people the calendar is shared with; the time still counts as busy
      * } $draft
      * @return array{id:string,html_link:?string,meet_link:?string}
      */

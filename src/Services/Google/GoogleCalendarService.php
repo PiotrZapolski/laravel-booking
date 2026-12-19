@@ -95,6 +95,10 @@ class GoogleCalendarService implements CalendarProvider
             $event->setLocation((string) $draft['location']);
         }
 
+        if (!empty($draft['private'])) {
+            $event->setVisibility('private');
+        }
+
         $attendees = [];
         if ($attendeeEmail !== '') {
             $primary = new EventAttendee();

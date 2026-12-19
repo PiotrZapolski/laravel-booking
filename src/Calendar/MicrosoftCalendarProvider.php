@@ -110,6 +110,10 @@ class MicrosoftCalendarProvider implements CalendarProvider
             $body['location'] = ['displayName' => $location];
         }
 
+        if (! empty($draft['private'])) {
+            $body['sensitivity'] = 'private';
+        }
+
         // Only Teams is a native conference here; anything else (Zoom, a custom
         // URL) arrives as a plain location and must not ask Graph for a meeting.
         if (($draft['conference'] ?? null) === 'teams') {

@@ -197,6 +197,7 @@ class MicrosoftCalendarProviderTest extends TestCase
             'additional_attendees' => [],
             'conference'           => null,
             'location'             => 'https://zoom.us/j/123456789',
+            'private'              => true,
         ]);
 
         $this->assertSame('evt-2', $created['id']);
@@ -211,6 +212,7 @@ class MicrosoftCalendarProviderTest extends TestCase
 
             return ! array_key_exists('isOnlineMeeting', $body)
                 && ! array_key_exists('onlineMeetingProvider', $body)
+                && $body['sensitivity'] === 'private'
                 && $body['location'] === ['displayName' => 'https://zoom.us/j/123456789']
                 // A pinned calendar id replaces the default `calendar` segment.
                 && str_contains($request->url(), '/calendars/AAMkCalendarId%3D%3D/events');

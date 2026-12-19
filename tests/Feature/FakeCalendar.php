@@ -3,6 +3,7 @@
 namespace Zapol\Booking\Tests\Feature;
 
 use Carbon\CarbonImmutable;
+use RuntimeException;
 use Zapol\Booking\Contracts\CalendarProvider;
 
 /** In-memory calendar: just enough for the booking HTTP flow. */
@@ -14,6 +15,10 @@ class FakeCalendar implements CalendarProvider
     /** @var array<int,array{start:CarbonImmutable,end:CarbonImmutable}> */
     public array $busy = [];
 
+    private int $lastId = 0;
+
+    public ?string $failOnSummary = null;
+
     public function freeBusy(CarbonImmutable $from, CarbonImmutable $to): array
     {
         return array_values(array_filter(
@@ -24,14 +29,19 @@ class FakeCalendar implements CalendarProvider
 
     public function createEvent(array $draft): array
     {
-        $id = 'evt-' . (count($this->events) + 1);
+        if ($draft['summary'] === $this->failOnSummary) {
+            throw new RuntimeException('calendar down');
+        }
+
+        $id = 'evt-' . ++$this->lastId;
         $this->events[$id] = [
             'id'        => $id,
             'summary'   => $draft['summary'],
             'start'     => $draft['start']->toIso8601String(),
             'end'       => $draft['end']->toIso8601String(),
+            'private'   => $draft['private'] ?? false,
             'meet_link' => null,
-            'attendees' => [['email' => $draft['attendee']['email'], 'name' => $draft['attendee']['name']]],
+            'attendees' => $draft['attendee']['email'] === '' ? [] : [['email' => $draft['attendee']['email'], 'name' => $draft['attendee']['name']]],
         ];
 
         return ['id' => $id, 'html_link' => null, 'meet_link' => null];
