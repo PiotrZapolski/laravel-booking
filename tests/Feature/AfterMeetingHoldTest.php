@@ -40,7 +40,7 @@ class AfterMeetingHoldTest extends BookingFlowTestCase
         $this->assertSame('2030-06-03T13:00:00+02:00', $this->calendar->events['evt-2']['start']);
         $this->assertSame('2030-06-03T13:30:00+02:00', $this->calendar->events['evt-2']['end']);
 
-        $this->deleteJson("/booking/api/bookings/{$token}")->assertOk();
+        $this->postJson("/booking/api/bookings/{$token}/cancel")->assertOk();
         $this->assertSame([], $this->calendar->events);
     }
 
@@ -56,6 +56,6 @@ class AfterMeetingHoldTest extends BookingFlowTestCase
 
         $this->postJson("/booking/api/bookings/{$token}/reschedule", ['slot' => '2030-06-03T15:00:00+02:00'])
             ->assertOk();
-        $this->deleteJson("/booking/api/bookings/{$token}")->assertOk();
+        $this->postJson("/booking/api/bookings/{$token}/cancel")->assertOk();
     }
 }
