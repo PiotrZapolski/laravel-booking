@@ -29,6 +29,7 @@ Add your calendar credentials before the first booking, see [Quick start](#quick
 - Optional **Slack** notification on every booking
 - Pre-fill and lock form fields from `data-*` attributes (perfect for multi-step funnels)
 - Multiple availability windows per weekday, buffers, minimum notice, maximum advance
+- Optional private hold in the organiser's calendar right after a meeting, for overruns and notes
 - Config-driven. No admin panel, no vendor lock-in, MIT licensed
 
 <p align="center">
@@ -299,7 +300,11 @@ Use `location_text` alone for phone calls or in-person meetings, `location_url` 
         'additional_attendees' => [],        // extra emails invited to every booking
         'min_notice_hours'     => 12,        // earliest bookable slot from now
         'max_advance_days'     => 60,        // how far ahead people can book
-        'buffer_minutes'       => 0,         // padding before/after each booking
+        'buffer_minutes'       => 0,         // free time required before and after each booking
+        // 'buffer_before_minutes' => 0,     // overrides buffer_minutes before the booking
+        // 'buffer_after_minutes'  => 30,    // overrides buffer_minutes after the booking
+        // 'hold_after_minutes'    => 30,    // private busy event right after the booking (default: none)
+        // 'hold_title'            => 'Hold after meeting',
         'slot_step_minutes'    => 60,        // grid the slots are offered on
 
         // ISO weekday (1=Mon..7=Sun) => list of [start, end] windows, organiser timezone
@@ -331,7 +336,9 @@ Notes:
 
 To change the hours of a single date, add `'date_overrides' => ['2026-12-17' => [['09:00', '18:30']]]` to an event type: the listed windows replace that weekday's windows, and an empty list closes the day.
 
-Slot computation, in order: weekly windows -> drop anything before `min_notice_hours` or after `max_advance_days` -> step through each window every `slot_step_minutes` -> remove slots that overlap a busy interval (busy is padded by `buffer_minutes` on both sides). A second free/busy check happens at booking time, so two people cannot grab the same slot.
+Slot computation, in order: weekly windows -> drop anything before `min_notice_hours` or after `max_advance_days` -> step through each window every `slot_step_minutes` -> remove slots that overlap a busy interval (with `buffer_before_minutes` of free time required before the slot and `buffer_after_minutes` after it; each falls back to `buffer_minutes`). A second free/busy check happens at booking time, so two people cannot grab the same slot.
+
+Buffers only apply to the event type being booked. To keep the time after a meeting free for **every** event type, set `hold_after_minutes`: after a booking the package adds a second, private, busy event without attendees right after the meeting. It moves with a reschedule and disappears with a cancellation. If the calendar refuses the hold, a warning is logged and the booking stands.
 
 ## Embedding the widget
 

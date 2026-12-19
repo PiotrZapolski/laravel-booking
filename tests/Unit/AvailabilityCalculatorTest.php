@@ -153,6 +153,58 @@ class AvailabilityCalculatorTest extends TestCase
     }
 
     /**
+     * Busy 12:00-12:30 inside an 11:00-14:00 window, 30 minute meetings.
+     *
+     * @return array<string,array{array<string,int>,array<int,string>}>
+     */
+    public static function buffers(): array
+    {
+        return [
+            'no buffers' => [[], ['11:00', '11:30', '12:30', '13:00', '13:30']],
+            'one value pads both sides' => [['buffer_minutes' => 30], ['11:00', '13:00', '13:30']],
+            'only after the meeting' => [['buffer_after_minutes' => 30], ['11:00', '12:30', '13:00', '13:30']],
+            'only before the meeting' => [['buffer_before_minutes' => 30], ['11:00', '11:30', '13:00', '13:30']],
+            'one side overrides the shared value' => [
+                ['buffer_minutes' => 30, 'buffer_before_minutes' => 0],
+                ['11:00', '12:30', '13:00', '13:30'],
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider buffers
+     *
+     * @param array<string,int> $buffers
+     * @param array<int,string> $expected
+     */
+    #[DataProvider('buffers')]
+    public function test_buffers_apply_to_their_side_in_the_slot_list_and_on_booking(array $buffers, array $expected): void
+    {
+        $type = $buffers + [
+            'duration_minutes' => 30,
+            'max_advance_days' => 9999,
+            'availability'     => [1 => [['11:00', '14:00']]],
+        ];
+        $calc = new AvailabilityCalculator($this->busyService([[
+            'start' => CarbonImmutable::parse('2030-06-03 12:00:00', 'Europe/Warsaw'),
+            'end'   => CarbonImmutable::parse('2030-06-03 12:30:00', 'Europe/Warsaw'),
+        ]]), [
+            'organizer'   => ['timezone' => 'Europe/Warsaw'],
+            'event_types' => ['consultation' => $type],
+        ]);
+
+        $day = CarbonImmutable::parse('2030-06-03', 'Europe/Warsaw');
+        $slots = $calc->slots('consultation', $day->startOfDay(), $day->endOfDay());
+        $this->assertSame($expected, array_map(fn ($s) => substr($s['start'], 11, 5), $slots));
+
+        $bookable = array_filter(
+            ['11:00', '11:30', '12:00', '12:30', '13:00', '13:30'],
+            fn (string $time) => $calc->isFree($type, $day->setTimeFromTimeString($time)),
+        );
+        $this->assertSame($expected, array_values($bookable));
+    }
+
+    /**
      * @param array<int,array{start:CarbonImmutable,end:CarbonImmutable}> $intervals
      */
     private function busyService(array $intervals): CalendarProvider

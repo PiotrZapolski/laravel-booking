@@ -35,7 +35,7 @@ class AvailabilityCalculator
         $tz = $this->config['organizer']['timezone'] ?? 'UTC';
         $duration = (int)($eventType['duration_minutes'] ?? 30);
         $step = (int)($eventType['slot_step_minutes'] ?? $duration);
-        $buffer = (int)($eventType['buffer_minutes'] ?? 0);
+        [$bufferBefore, $bufferAfter] = $this->buffers($eventType);
         $minNoticeHours = (int)($eventType['min_notice_hours'] ?? 0);
         $maxAdvanceDays = (int)($eventType['max_advance_days'] ?? 90);
 
@@ -58,14 +58,14 @@ class AvailabilityCalculator
         }
 
         $busy = $this->calendar->freeBusy(
-            $rangeFrom->subMinutes($buffer),
-            $rangeTo->addMinutes($buffer + $duration),
+            $rangeFrom->subMinutes($bufferBefore),
+            $rangeTo->addMinutes($duration + $bufferAfter),
         );
 
         $free = [];
         foreach ($candidates as $candidate) {
-            $candStart = $candidate->subMinutes($buffer);
-            $candEnd = $candidate->addMinutes($duration + $buffer);
+            $candStart = $candidate->subMinutes($bufferBefore);
+            $candEnd = $candidate->addMinutes($duration + $bufferAfter);
 
             if ($this->overlapsAny($candStart, $candEnd, $busy)) {
                 continue;
@@ -82,8 +82,8 @@ class AvailabilityCalculator
 
     /**
      * Whether a slot starting at $start is still bookable: the same busy test
-     * slots() applies, so [start - buffer, end + buffer] must not overlap any
-     * busy interval. Used by the booking write path as a race-condition guard.
+     * slots() applies, so [start - buffer before, end + buffer after] must not
+     * overlap any busy interval. Used by the booking write path as a race-condition guard.
      *
      * $ignore is the booking's own current interval when rescheduling: time
      * the moved booking already holds does not block its new slot.
@@ -94,10 +94,10 @@ class AvailabilityCalculator
     public function isFree(array $eventType, CarbonImmutable $start, ?array $ignore = null): bool
     {
         $duration = (int)($eventType['duration_minutes'] ?? 30);
-        $buffer = (int)($eventType['buffer_minutes'] ?? 0);
+        [$bufferBefore, $bufferAfter] = $this->buffers($eventType);
 
-        $windowStart = $start->subMinutes($buffer);
-        $windowEnd = $start->addMinutes($duration + $buffer);
+        $windowStart = $start->subMinutes($bufferBefore);
+        $windowEnd = $start->addMinutes($duration + $bufferAfter);
 
         $busy = $this->calendar->freeBusy($windowStart, $windowEnd);
         if ($ignore !== null) {
@@ -105,6 +105,23 @@ class AvailabilityCalculator
         }
 
         return !$this->overlapsAny($windowStart, $windowEnd, $busy);
+    }
+
+    /**
+     * Free minutes required before and after a meeting. buffer_minutes sets
+     * both sides; buffer_before_minutes / buffer_after_minutes override one.
+     *
+     * @param array<string,mixed> $eventType
+     * @return array{int,int}
+     */
+    private function buffers(array $eventType): array
+    {
+        $both = $eventType['buffer_minutes'] ?? 0;
+
+        return [
+            (int) ($eventType['buffer_before_minutes'] ?? $both),
+            (int) ($eventType['buffer_after_minutes'] ?? $both),
+        ];
     }
 
     /**

@@ -4,6 +4,8 @@ All notable changes to this package are listed here. Versions follow [Semantic V
 
 ## Unreleased
 
+- `buffer_before_minutes` and `buffer_after_minutes` set the free time on each side of a booking separately; both fall back to `buffer_minutes`.
+- `hold_after_minutes` (with `hold_title`) adds a private, busy event without attendees right after the meeting. It follows the booking on reschedule and cancel; a calendar error is logged and never blocks the booking. Calendar drivers get an optional `private` key in the `createEvent()` draft.
 - Booking now re-checks the slot with `buffer_minutes` (the same test as the slot list) and the widget reloads times when a day is picked or a booking hits 409 (#9).
 - Reschedule runs the same check (time held by the moved booking itself does not block it) and answers 409 `slot_no_longer_available`; the widget reloads times like for a new booking (#11).
 

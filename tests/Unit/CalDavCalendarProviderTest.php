@@ -129,6 +129,20 @@ class CalDavCalendarProviderTest extends TestCase
         });
     }
 
+    public function test_create_event_marks_only_a_private_draft_as_private(): void
+    {
+        $http = new Factory();
+        $http->fake(['*' => $http::response('', 201)]);
+
+        $provider = $this->provider($http);
+        $provider->createEvent($this->draft());
+        $provider->createEvent(['private' => true] + $this->draft());
+
+        [$public, $private] = $http->recorded()->map(fn (array $pair): string => $pair[0]->body())->all();
+        $this->assertStringNotContainsString('CLASS:', $public);
+        $this->assertStringContainsString("CLASS:PRIVATE\r\n", $private);
+    }
+
     public function test_create_event_folds_long_lines_to_75_octets(): void
     {
         $http = new Factory();

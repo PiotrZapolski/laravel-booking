@@ -386,6 +386,10 @@ class CalDavCalendarProvider implements CalendarProvider
             }
         }
 
+        if (!empty($draft['private'])) {
+            $lines[] = 'CLASS:PRIVATE';
+        }
+
         if ($organizerEmail !== '') {
             $lines[] = 'ORGANIZER;CN=' . IcsParser::escape($organizerName) . ':mailto:' . $organizerEmail;
         }

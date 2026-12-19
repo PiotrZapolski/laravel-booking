@@ -19,6 +19,7 @@ use Zapol\Booking\Mail\BookingCancelled;
 use Zapol\Booking\Mail\BookingConfirmation;
 use Zapol\Booking\Mail\BookingConfirmationOrganizer;
 use Zapol\Booking\Mail\BookingRescheduled;
+use Zapol\Booking\Services\AfterMeetingHold;
 use Zapol\Booking\Services\AvailabilityCalculator;
 use Zapol\Booking\Services\BookingTokenSigner;
 use Zapol\Booking\Support\BookingMailer;
@@ -34,6 +35,7 @@ class BookingController extends Controller
         BookingTokenSigner $signer,
         BookingMailer $mailer,
         AvailabilityCalculator $availability,
+        AfterMeetingHold $hold,
     ): JsonResponse {
         $data = $request->validate([
             'event_type' => ['required', 'string'],
@@ -66,7 +68,7 @@ class BookingController extends Controller
         $end = $start->addMinutes($duration);
 
         // Race-condition guard: re-check this slot with the same busy test
-        // (buffer_minutes included) that produced the slot list.
+        // (buffers included) that produced the slot list.
         if (!$availability->isFree($type, $start)) {
             return response()->json(['error' => 'slot_no_longer_available'], 409);
         }
@@ -129,6 +131,10 @@ class BookingController extends Controller
         }
         if ($meeting) {
             $tokenBody['cm'] = (string) $meeting['id'];
+        }
+        $holdId = $hold->create($type, $end, $organizerTz);
+        if ($holdId !== null) {
+            $tokenBody['hid'] = $holdId;
         }
         $token = $signer->sign($tokenBody, 86400 * (int) config('booking.token_ttl_days', 60));
 
@@ -204,6 +210,7 @@ class BookingController extends Controller
         CalendarProvider $calendar,
         BookingMailer $mailer,
         AvailabilityCalculator $availability,
+        AfterMeetingHold $hold,
     ): JsonResponse {
         try {
             $payload = $signer->verify($token);
@@ -237,9 +244,11 @@ class BookingController extends Controller
         $meetLink = $existingEvent['meet_link'] ?? null;
         $attendeeName = $this->attendeeNameFrom($existingEvent, $payload['em']);
 
-        // Same busy test as a new booking (buffer_minutes included), except
-        // that the time this booking already holds does not block the move.
-        if (!$availability->isFree($type, $start, $this->intervalOf($existingEvent))) {
+        // Same busy test as a new booking (buffers included), except
+        // that the time this booking and its hold already take does not block the move.
+        $holdId = $payload['hid'] ?? null;
+        $ownTime = $this->intervalOf($existingEvent, $holdId !== null ? AfterMeetingHold::minutes($type) : 0);
+        if (!$availability->isFree($type, $start, $ownTime)) {
             return response()->json(['error' => 'slot_no_longer_available'], 409);
         }
 
@@ -249,6 +258,8 @@ class BookingController extends Controller
             report($e);
             return response()->json(['error' => 'calendar_patch_failed', 'message' => $e->getMessage()], 502);
         }
+
+        $hold->move($type, $holdId, $end, $tz);
 
         // Best effort: a conference that refuses to move must not undo a
         // reschedule the calendar has already accepted.
@@ -297,6 +308,7 @@ class BookingController extends Controller
         BookingTokenSigner $signer,
         CalendarProvider $calendar,
         BookingMailer $mailer,
+        AfterMeetingHold $hold,
     ): JsonResponse {
         try {
             $payload = $signer->verify($token);
@@ -320,6 +332,8 @@ class BookingController extends Controller
             report($e);
             return response()->json(['error' => 'calendar_delete_failed'], 502);
         }
+
+        $hold->release($payload['hid'] ?? null);
 
         $type = EventTypeResolver::find($payload['et']);
 
@@ -396,16 +410,17 @@ class BookingController extends Controller
         return null;
     }
 
-    /**
-     * @param array<string,mixed>|null $event Normalised getEvent() result.
-     * @return array{start:CarbonImmutable,end:CarbonImmutable}|null
-     */
     private function alreadyHeld(): JsonResponse
     {
         return response()->json(['error' => HeldBooking::ERROR], 410);
     }
 
-    private function intervalOf(?array $event): ?array
+    /**
+     * @param array<string,mixed>|null $event Normalised getEvent() result.
+     * @param int $holdMinutes Minutes the booking's own hold takes right after the event.
+     * @return array{start:CarbonImmutable,end:CarbonImmutable}|null
+     */
+    private function intervalOf(?array $event, int $holdMinutes): ?array
     {
         if (empty($event['start']) || empty($event['end'])) {
             return null;
@@ -414,7 +429,7 @@ class BookingController extends Controller
         try {
             return [
                 'start' => CarbonImmutable::parse($event['start']),
-                'end'   => CarbonImmutable::parse($event['end']),
+                'end'   => CarbonImmutable::parse($event['end'])->addMinutes($holdMinutes),
             ];
         } catch (Throwable $e) {
             return null;
