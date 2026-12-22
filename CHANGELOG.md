@@ -4,6 +4,7 @@ All notable changes to this package are listed here. Versions follow [Semantic V
 
 ## Unreleased
 
+- The widget no longer changes height between steps. The month grid always has six weeks, the loading line is out of the flow (still the paragraph right after `.bw-grid`), and the card keeps the tallest height it has had at the current width, so the page below does not jump when going from date to times to form or when changing month. A new window width starts the measure over; an error or the final screen is never measured.
 - `buffer_before_minutes` and `buffer_after_minutes` set the free time on each side of a booking separately; both fall back to `buffer_minutes`.
 - `hold_after_minutes` (with `hold_title`) adds a private, busy event without attendees right after the meeting. It follows the booking on reschedule and cancel; a calendar error is logged and never blocks the booking. Calendar drivers get an optional `private` key in the `createEvent()` draft.
 - Booking now re-checks the slot with `buffer_minutes` (the same test as the slot list) and the widget reloads times when a day is picked or a booking hits 409 (#9).
