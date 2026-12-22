@@ -88,7 +88,7 @@
             + 'font:inherit;color:inherit;background:var(--bw-surface);'
             + 'border:0;border-radius:var(--bw-radius);'
             + 'max-width:100%;width:100%;margin:0;line-height:1.5;'
-            + 'box-sizing:border-box;display:block;'
+            + 'box-sizing:border-box;display:block;position:relative;'
             + '}'
             + '.bw-root *{box-sizing:border-box;}'
 
@@ -302,8 +302,45 @@
             + this.renderHead()
             + (this.state.error ? '<div class="bw-error">' + esc(this.state.error) + '</div>' : '')
             + this.renderMain();
+        this.holdHeight();
         this.root.innerHTML = html;
+        this.settled = this.state.view !== 'success' && this.state.view !== 'cancelled' && !this.state.error;
+        this.pinLoading();
         this.bind();
+    };
+
+    // The card keeps the tallest height it has had at this width, so going
+    // from the month to the times to the form (or to another month) never
+    // shrinks it and the page below never jumps. It is measured before the
+    // markup is replaced, so what a host adds after a render counts too. A
+    // new width starts over; an error or the final screen is never measured.
+    Widget.prototype.holdHeight = function () {
+        var root = this.root;
+        var width = root.offsetWidth;
+        if (!width) return;
+        if (width !== this.heldWidth) {
+            this.heldWidth = width;
+            this.heldHeight = 0;
+            root.style.minHeight = '';
+            if (!this.resizeBound) {
+                var t = this;
+                this.resizeBound = true;
+                window.addEventListener('resize', function () { t.holdHeight(); });
+            }
+        }
+        if (this.settled && root.firstChild) {
+            this.heldHeight = Math.max(this.heldHeight || 0, Math.ceil(root.getBoundingClientRect().height));
+        }
+        if (this.heldHeight) root.style.minHeight = this.heldHeight + 'px';
+    };
+
+    // The loading line sits right after the grid (hosts find it by that), but
+    // out of the flow, in the middle of the grid, so it adds no height.
+    Widget.prototype.pinLoading = function () {
+        var grid = this.root.querySelector('.bw-grid');
+        var line = grid && grid.nextElementSibling;
+        if (!line || line.tagName !== 'P') return;
+        line.style.cssText = 'position:absolute;left:50%;top:' + (grid.offsetTop + grid.offsetHeight / 2) + 'px;transform:translate(-50%,-50%);margin:0;white-space:nowrap;text-align:center;color:var(--bw-muted);';
     };
 
     Widget.prototype.renderHead = function () {
@@ -367,6 +404,8 @@
             var cls = 'bw-day' + (hasSlots ? ' bw-bookable' : '');
             grid += '<div class="' + cls + '"' + (hasSlots ? ' data-date="' + key + '"' : '') + '>' + day + '</div>';
         }
+        // Always six weeks, so a month of four or five does not change the height.
+        for (var pad = startWeekday + daysInMonth; pad < 42; pad++) grid += '<div class="bw-day"></div>';
 
         var canPrev = !(month.getFullYear() === today.getFullYear() && month.getMonth() <= today.getMonth());
 
@@ -383,7 +422,7 @@
             + '<button class="bw-icon-btn" data-action="next" aria-label="Next month">›</button>'
             + '</div></div>'
             + '<div class="bw-grid">' + grid + '</div>'
-            + (t.state.loading ? '<p style="text-align:center;color:var(--bw-muted);margin-top:18px;">…</p>' : '')
+            + (t.state.loading ? '<p>…</p>' : '')
             + t.renderCancelLink();
     };
 
